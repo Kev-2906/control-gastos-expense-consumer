@@ -9,7 +9,7 @@ import { OdooConnection } from '../../repositories/odoo-connection.repository';
 import { sendToOdoo } from './expense-sender';
 import { ensureIsSendable } from './expense.validator';
 import { emailNotices } from '../notifications/notice-emailer';
-import { handleSendFailure } from './send-failure.handler';
+import { deferWhilePaused, handleSendFailure } from './send-failure.handler';
 
 export interface ExpenseSubmitted {
   organizationId: string;
@@ -27,7 +27,7 @@ export async function sendExpense(
   if (!submission || FINISHED_STATUSES.includes(submission.status)) return;
 
   const connection = await connections.find(organizationId, submission.connectionId);
-  ensureIsNotPaused(connection);
+  if (isPaused(connection)) await deferWhilePaused(submission, previousFailures);
   await claimOrRetryLater(submission);
 
   try {
@@ -62,10 +62,8 @@ async function send(submission: Submission, connection: OdooConnection | null): 
   await emailNotices(notice ? [notice] : []);
 }
 
-function ensureIsNotPaused(connection: OdooConnection | null): void {
-  if (connection?.sendsPausedUntil && connection.sendsPausedUntil > new Date()) {
-    throw new RetryLaterError('ODOO_CONNECTION_PAUSED', 'The Odoo connection is paused');
-  }
+function isPaused(connection: OdooConnection | null): boolean {
+  return Boolean(connection?.sendsPausedUntil && connection.sendsPausedUntil > new Date());
 }
 
 async function claimOrRetryLater({ organizationId, expenseId }: Submission): Promise<void> {

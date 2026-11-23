@@ -9,6 +9,7 @@ import { ExpenseSubmitted } from './send-expense.service';
 const RETRIES_EXHAUSTED_CODE = 'ODOO_RETRIES_EXHAUSTED';
 const INVALID_API_KEY_CODE = 'ODOO_INVALID_API_KEY';
 const UNEXPECTED_ERROR_CODE = 'UNEXPECTED_ERROR';
+const CONNECTION_PAUSED_CODE = 'ODOO_CONNECTION_PAUSED';
 const CONNECTION_PAUSE_MS = 4 * 60 * 1000;
 const MIN_RETRY_DELAY_MS = 5 * 60 * 1000;
 const MAX_RETRY_DELAY_MS = 60 * 60 * 1000;
@@ -50,6 +51,21 @@ export async function handleSendFailure(
   } else {
     await releaseAfterUnexpectedError(organizationId, expenseId, error, nextAttemptAt);
   }
+  throw error;
+}
+
+export async function deferWhilePaused(
+  { organizationId, expenseId }: Submission,
+  previousFailures: number,
+): Promise<never> {
+  const error = new RetryLaterError(CONNECTION_PAUSED_CODE, 'The Odoo connection is paused');
+  await submissions.recordDeferral(
+    organizationId,
+    expenseId,
+    error.code,
+    error.message,
+    new Date(Date.now() + retryDelayMs(previousFailures + 1)),
+  );
   throw error;
 }
 

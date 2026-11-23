@@ -250,3 +250,18 @@ export async function scheduleRetry(
     [organizationId, expenseId, errorCode, errorMessage, nextAttemptAt],
   );
 }
+
+export async function recordDeferral(
+  organizationId: string,
+  expenseId: string,
+  errorCode: string,
+  errorMessage: string,
+  nextAttemptAt: Date,
+): Promise<void> {
+  await pool.query(
+    `UPDATE expense_submissions
+     SET next_attempt_at = $5, last_error_code = $3, last_error_message = $4, updated_at = now()
+     WHERE organization_id = $1 AND expense_id = $2 AND status = 'pending'`,
+    [organizationId, expenseId, errorCode, errorMessage, nextAttemptAt],
+  );
+}
